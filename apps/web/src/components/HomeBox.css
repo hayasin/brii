@@ -1,0 +1,102 @@
+.home-box {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+
+  padding: 24px;
+  background: #ffffff;
+  border: 1px solid #dce5ed;
+  border-radius: 20px;
+}
+
+.home-box.library {
+  grid-row: span 2;
+  background: #d9edfc;
+  border-color: #c4ddee;
+}
+
+.tile-content {
+  position: relative;
+  z-index: 1;
+}
+
+.home-box h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.5px;
+}
+
+.home-box.library h2 {
+  font-size: 32px;
+}
+
+.home-box p {
+  margin: 8px 0 0;
+  color: #45657a;
+  font-size: 15px;
+}
+
+/* Decorative disc */
+.library .tile-art {
+  position: absolute;
+  width: 240px;
+  height: 240px;
+  right: -18px;
+  top: -20px;
+
+  border-radius: 50%;
+  border: 2px solid #accce3;
+
+  background: conic-gradient(
+    #dbecfa,
+    #f9fcff,
+    #b3d4ec,
+    #eaf5fd,
+    #dbecfa
+  );
+
+  box-shadow: 0 12px 24px #82acc533;
+}
+
+.library .tile-art::after {
+  content: "";
+  position: absolute;
+  inset: 40%;
+  border: 8px solid #b0d0e6;
+  background: #e9f4fc;
+  border-radius: 50%;
+}
+
+/* Decorative phone */
+.controllers .tile-art {
+  position: absolute;
+  width: 48px;
+  height: 80px;
+  right: 24px;
+  top: 20px;
+  border: 3px solid #7298b5;
+  background: #e4f0fa;
+  border-radius: 12px;
+  transform: rotate(-12deg);
+}
+
+/* Decorative settings dial */
+.settings .tile-art {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  right: 24px;
+  top: 24px;
+  border: 12px solid #b6cde0;
+  border-radius: 50%;
+  background: #e9f2f8;
+}
+
+@media (max-width: 640px) {
+  .home-box.library {
+    grid-row: span 1;
+  }
+}
