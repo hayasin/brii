@@ -1,0 +1,15 @@
+{
+  "configurations": [
+    {
+      "name": "Brii",
+      "cppStandard": "c++23",
+      "includePath": [
+        "${workspaceFolder}/emulator/vendor/dolphin/Source/Core",
+        "${workspaceFolder}/emulator/vendor/dolphin/Externals/fmt/fmt/include",
+        "${workspaceFolder}/emulator/vendor/dolphin/Externals/picojson"
+      ],
+      "defines": ["_M_GENERIC=1", "DOLPHIN_WASM_MEMORY_PAGES=24576"]
+    }
+  ],
+  "version": 4
+}
