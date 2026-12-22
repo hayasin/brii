@@ -1,0 +1,3 @@
+[submodule "emulator/dolphin"]
+	path = emulator/dolphin
+	url = https://github.com/hayasin/wasm-dolphin.git
