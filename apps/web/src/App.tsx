@@ -1,8 +1,22 @@
 import HomeBox from "./components/HomeBox";
 import "./App.css";
+import FileUploader from "./components/FileUploader";
+import EmulatorView from "./components/EmulatorView";
+import { useState } from "react";
 
 function App() {
+
+  const [game, setGame] = useState<File | null>(null);
+
+
+  if (game) {
+  return <EmulatorView file={game} />;
+  } 
+  
+  else
+  {
   return (
+    
     <div className="console">
       <header className="console-header">
         <div className="logo">brii.</div>
@@ -13,23 +27,21 @@ function App() {
         <h1>Your console</h1>
 
         <div className="home-grid">
-          <HomeBox
-            title="Game library"
-            description="Choose a game to play"
-            variant="library"
-          />
-          <HomeBox
-            title="Controllers"
-            variant="controllers"
-          />
-          <HomeBox
-            title="Settings"
-            variant="settings"
-          />
+          <FileUploader onFileSelected={(file) => setGame(file)}>
+            <HomeBox
+              title="Game library"
+              description="Insert a disk to play"
+              variant="library"
+            />
+          </FileUploader>
+
+          <HomeBox title="Controllers" variant="controllers" />
+          <HomeBox title="Settings" variant="settings" />
         </div>
       </main>
     </div>
   );
+}
 }
 
 export default App;

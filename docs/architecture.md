@@ -26,3 +26,17 @@ What remains unknown?
 - How do we inject motion data into the emulated Wii Remote?
 - What is the acceptable end-to-end latency?
 - How should controller calibration work?
+
+
+### Emulator Key Methods
+Method	Purpose
+init()	Initialize the host
+mountFile(file)	Load a game
+start()	Run the emulator
+pause()	Pause emulation
+reset()	Reset the game
+setInputState()	Send controller input
+saveState()	Save game state
+loadState()	Restore game state
+mixAudio()	Retrieve audio
+applyVideoBackend()	Configure the renderer before loading
