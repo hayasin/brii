@@ -16,6 +16,9 @@ export default defineConfig({
       "/cores": {
         target: "http://localhost:8080",
       },
+      "/build/core-candidates/": {
+        target: "http://localhost:8080",
+      },
     },
   },
 });

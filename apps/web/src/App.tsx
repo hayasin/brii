@@ -10,7 +10,7 @@ function App() {
 
 
   if (game) {
-  return <EmulatorView file={game} />;
+  return <EmulatorView file={game} onExit={() => setGame(null)}/>;
   } 
   
   else
