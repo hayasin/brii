@@ -1,6 +1,6 @@
 import HomeBox from "./components/HomeBox";
 import "./App.css";
-import FileUploader from "./components/FileUploader";
+import GameLibraryView from "./GameLibraryView";
 import EmulatorView from "./components/EmulatorView";
 import { useState } from "react";
 import MotionDebug from "./components/MotionDebug";
@@ -10,6 +10,7 @@ import { useConsoleSession } from "./useConsoleSession";
 function App() {
   const session = useConsoleSession();
   const [controllers, setControllers] = useState(false);
+  const [library, setLibrary] = useState(() => new URLSearchParams(location.search).has("library"));
   const [game, setGame] = useState<File | null>(null);
 
   if (new URLSearchParams(window.location.search).has("motion-debug")) return <MotionDebug session={session} />;
@@ -20,6 +21,18 @@ function App() {
   }
   if (game) {
     return <EmulatorView session={session} file={game} onExit={() => setGame(null)} />;
+  }
+
+  function showLibrary(open: boolean) {
+    const url = new URL(location.href);
+    if (open) url.searchParams.set("library", "");
+    else url.searchParams.delete("library");
+    history.replaceState(history.state, "", url);
+    setLibrary(open);
+  }
+
+  if (library) {
+    return <GameLibraryView onExit={() => showLibrary(false)} onPlay={setGame} />;
   }
 
   return (
@@ -33,14 +46,12 @@ function App() {
         <h1>Your console</h1>
 
         <div className="home-grid">
-          <FileUploader onFileSelected={(file) => setGame(file)}>
-            <HomeBox
-              title="Game library"
-              description="Insert a disk to play"
-              variant="library"
-            />
-          </FileUploader>
-
+          <HomeBox
+            title="Game library"
+            description="Browse local games"
+            variant="library"
+            onClick={() => showLibrary(true)}
+          />
           <HomeBox title="Controllers" variant="controllers" onClick={() => setControllers(true)} />
           <HomeBox title="Settings" variant="settings" />
         </div>

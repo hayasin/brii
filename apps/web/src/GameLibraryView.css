@@ -1,0 +1,356 @@
+.brii-library {
+  --library-bg: #eaf1f7;
+  --library-text: #243746;
+  --library-muted: #617481;
+  --library-accent: #247fa5;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  background: var(--library-bg);
+  color: var(--library-text);
+  font-family: inherit;
+  padding: 0 clamp(20px, 5vw, 64px) 32px;
+}
+
+.brii-library *,
+.brii-library *::before,
+.brii-library *::after {
+  box-sizing: border-box;
+}
+
+.brii-library-header,
+.brii-library-main {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.brii-library-header {
+  min-height: 100px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  border-bottom: 1px solid #d2dfe7;
+}
+
+.brii-library button {
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 150ms ease, box-shadow 150ms ease,
+    transform 150ms ease;
+}
+
+.brii-library button:focus-visible {
+  outline: 3px solid #2796bf;
+  outline-offset: 4px;
+}
+
+.brii-library button:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+}
+
+.brii-library-logo {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--library-accent);
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 800;
+  letter-spacing: -0.07em;
+}
+
+.brii-library-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  font-size: 15px;
+  color: var(--library-muted);
+}
+
+.brii-library-nav button,
+.brii-library-footer button {
+  font-size: inherit;
+  padding: 4px 0;
+  border: none;
+  color: inherit;
+  background: transparent;
+}
+
+.brii-library-nav button:hover,
+.brii-library-footer button:not(:disabled):hover {
+  color: var(--library-accent);
+}
+
+.brii-library-main {
+  padding-top: clamp(24px, 4vw, 44px);
+}
+
+.brii-library-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.brii-library-heading h1 {
+  margin: 0 0 6px;
+  font-size: clamp(24px, 2.8vw, 34px);
+  letter-spacing: -0.035em;
+  line-height: 1.2;
+}
+
+.brii-library-heading p {
+  margin: 0;
+  color: var(--library-muted);
+  font-size: 15px;
+}
+
+.brii-library-link {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 11px 17px;
+  color: #fff;
+  background: var(--library-accent);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.brii-library-link:not(:disabled):hover {
+  background: #1b6e93;
+}
+
+.brii-library-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.brii-game-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid #e0e8ee;
+  border-radius: 18px;
+  background: #ffffff;
+  transition: box-shadow 150ms ease, transform 150ms ease;
+}
+
+.brii-game-card:hover {
+  box-shadow: 0 7px 22px rgba(41, 76, 99, 0.07);
+}
+
+.brii-game-cover {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid #e1e5e9;
+  border-radius: 13px;
+  background: #f1f2f3;
+}
+
+.brii-game-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 12px;
+}
+
+.brii-game-disc {
+  position: relative;
+  width: min(65%, 180px);
+  aspect-ratio: 1;
+  border: 1px solid #adc6d8;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 20deg,
+    #e6f0f8,
+    #f8fcff 18%,
+    #afcedf 43%,
+    #e3f0f8 61%,
+    #f7fbff 82%,
+    #e6f0f8
+  );
+  box-shadow: 0 8px 18px #557b9814;
+}
+
+.brii-game-disc::after {
+  content: "";
+  position: absolute;
+  inset: 40%;
+  border: 5px solid #afc7d8;
+  border-radius: 50%;
+  background: #f1f4f7;
+}
+
+.brii-game-title {
+  margin: 0;
+  padding: 0 3px;
+  color: var(--library-text);
+  font-size: 16px;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brii-game-play {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: auto;
+  padding: 11px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #e1eff8;
+  color: #20749a;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.brii-game-play:not(:disabled):hover {
+  background: #cee5f3;
+}
+
+.brii-library-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  color: var(--library-muted);
+  font-size: 14px;
+}
+
+.brii-library-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brii-library-folder > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brii-library-folder-icon {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 16px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+}
+
+.brii-library-folder-icon::before {
+  content: "";
+  position: absolute;
+  top: -4px;
+  left: -1.5px;
+  width: 8px;
+  height: 4px;
+  border: 1.5px solid currentColor;
+  border-bottom: none;
+  border-radius: 2px 2px 0 0;
+  background: var(--library-bg);
+}
+
+.brii-library-footer button {
+  flex-shrink: 0;
+}
+
+.brii-library-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 330px;
+  gap: 14px;
+  padding: 36px 20px;
+  text-align: center;
+  background: #fff;
+  border: 1px solid #dbe5ed;
+  border-radius: 18px;
+}
+
+.brii-library-empty .brii-game-disc {
+  width: 90px;
+}
+
+.brii-library-empty h2 {
+  font-size: 21px;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+
+.brii-library-empty p {
+  max-width: 420px;
+  margin: 0 0 4px;
+  color: var(--library-muted);
+  line-height: 1.5;
+}
+
+.brii-library-error {
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  background: #fff3f0;
+  border: 1px solid #f0d3cd;
+  border-radius: 10px;
+  color: #943f36;
+  font-size: 14px;
+}
+
+@media (max-width: 720px) {
+  .brii-library-header {
+    min-height: 76px;
+  }
+
+  .brii-library-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 440px) {
+  .brii-library-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .brii-library-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .brii-game-cover {
+    aspect-ratio: 4 / 3;
+  }
+
+  .brii-library-footer {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brii-library *,
+  .brii-library *::before,
+  .brii-library *::after {
+    transition: none;
+  }
+}

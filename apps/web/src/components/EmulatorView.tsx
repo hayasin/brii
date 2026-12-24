@@ -339,7 +339,7 @@ export default function EmulatorView({
     <div className="game-view">
       <header className="game-header">
         <button className="back-button" onClick={onExit}>
-          ← Home
+          ← Game library
         </button>
 
         <div className="game-logo">brii.</div>
@@ -401,7 +401,7 @@ export default function EmulatorView({
       </main>
 
       <footer className="game-footer">
-        <span>{file.name.replace(/\.wbfs$/i, "")}</span>
+        <span>{file.name.replace(/\.[^.]+$/, "")}</span>
 
         <div className="keyboard-hints">
           <kbd>X</kbd> A

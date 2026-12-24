@@ -75,8 +75,8 @@ async function openConsole() {
     window.find = selector => document.querySelector(selector);
   ` });
   await send("Page.navigate", { url: "http://localhost:5173/" });
-  await until("!!document.querySelector('.tile-button')");
-  await js("find('.tile-button').click()");
+  await until("!!document.querySelector('.controllers .tile-button')");
+  await js("find('.controllers .tile-button').click()");
   const code = await until("find('.controllers-session-code')?.textContent.match(/[0-9 ]{7}/)?.[0].replace(' ', '')");
   assert.match(code, /^\d{6}$/);
   assert.equal(await js("consoles.length"), 1);
@@ -118,7 +118,24 @@ try {
   await b.until(connected);
   console.log("Two sessions, rejection and pairing passed");
   await a.js("find('.controllers-back').click()");
-  await a.until("!!find('input[type=file]')");
+  await a.until("!!find('.library .tile-button')");
+  await a.js("find('.library .tile-button').click()");
+  await a.until("!!find('.brii-library-link:enabled')");
+  // CDP can select a file but cannot operate the native directory picker.
+  await a.js(`
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.hidden = true;
+    document.body.append(input);
+    window.showDirectoryPicker = async () => {
+      const folder = await navigator.storage.getDirectory();
+      const file = input.files[0];
+      folder.values = async function* () {
+        yield { kind: 'file', name: file.name, getFile: async () => file };
+      };
+      return folder;
+    };
+  `);
   phone.send(JSON.stringify({ type: "input", buttons: ["a"], stickX: 0.5 }));
   // Observe actual host calls while leaving the emulator implementation intact.
   await a.js(`import('/emulator/src/core-host.js?import').then(({ EmulatorHost }) => {
@@ -138,6 +155,9 @@ try {
   const { root } = await a.send("DOM.getDocument");
   const { nodeId } = await a.send("DOM.querySelector", { nodeId: root.nodeId, selector: "input[type=file]" });
   await a.send("DOM.setFileInputFiles", { nodeId, files: [disc] });
+  await a.js("find('.brii-library-link').click()");
+  await a.until("!!find('.brii-game-play:enabled')");
+  await a.js("find('.brii-game-play').click()");
   await a.until("!!find('.phone-icon.connected')");
   await a.until("!!find('[aria-label=\"Controller 4: connected\"]') && !!find('[aria-label=\"Controller 3: disconnected\"]')");
   await a.js("find('.play-button').click()");
@@ -186,8 +206,10 @@ try {
   await expectMasks([0, 0, null, 256]);
   console.log("Game start, held button, stick, isolation, motion and recenter passed");
   await a.js("find('.back-button').click()");
-  await a.until("!!find('.tile-button')");
-  await a.js("find('.tile-button').click()");
+  await a.until("!!find('.brii-library-nav button')");
+  await a.js("find('.brii-library-nav button').click()");
+  await a.until("!!find('.controllers .tile-button')");
+  await a.js("find('.controllers .tile-button').click()");
   await a.until(connected);
   assert.equal(await a.js("find('.controllers-session-code').textContent.replace(' ', '')"), a.code);
   assert.equal(await a.js("consoles.length"), 1);

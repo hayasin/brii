@@ -7,6 +7,19 @@ import Combine
 
 enum RemoteButton: String {
     case up, down, left, right, a, b, one, two, home
+
+    // A sideways Wii Remote has its top pointing left. SwiftUI already
+    // keeps the arrows upright in either landscape orientation.
+    func remoteButton(sideways: Bool) -> RemoteButton {
+        guard sideways else { return self }
+        switch self {
+        case .up: return .right
+        case .right: return .down
+        case .down: return .left
+        case .left: return .up
+        default: return self
+        }
+    }
 }
 
 struct ControllerMessage: Encodable {
@@ -477,7 +490,7 @@ struct ControllerScreen: View {
             GeometryReader { geo in
                 if geo.size.width > geo.size.height {
                     HStack(spacing: 16) {
-                        dpad
+                        dpad(sideways: true)
                         Spacer(minLength: 8)
                         actions
                         Spacer(minLength: 8)
@@ -486,7 +499,7 @@ struct ControllerScreen: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     VStack(spacing: 12) {
-                        dpad
+                        dpad(sideways: false)
                         Spacer(minLength: 8)
                         actions
                         Spacer(minLength: 8)
@@ -609,17 +622,17 @@ struct ControllerScreen: View {
         }
     }
 
-    private var dpad: some View {
+    private func dpad(sideways: Bool) -> some View {
         ZStack {
             Circle()
                 .fill(.white.opacity(0.035))
                 .overlay(Circle().strokeBorder(.white.opacity(0.10)))
                 .frame(width: 198, height: 198)
 
-            arrow(.up, "chevron.up").offset(y: -59)
-            arrow(.down, "chevron.down").offset(y: 59)
-            arrow(.left, "chevron.left").offset(x: -59)
-            arrow(.right, "chevron.right").offset(x: 59)
+            arrow(.up, "chevron.up", sideways: sideways).offset(y: -59)
+            arrow(.down, "chevron.down", sideways: sideways).offset(y: 59)
+            arrow(.left, "chevron.left", sideways: sideways).offset(x: -59)
+            arrow(.right, "chevron.right", sideways: sideways).offset(x: 59)
 
             Circle()
                 .fill(.white.opacity(0.12))
@@ -629,8 +642,8 @@ struct ControllerScreen: View {
         .frame(width: 198, height: 198)
     }
 
-    private func arrow(_ button: RemoteButton, _ icon: String) -> some View {
-        PadButton(button: button, send: session.send) { pressed in
+    private func arrow(_ button: RemoteButton, _ icon: String, sideways: Bool) -> some View {
+        PadButton(button: button.remoteButton(sideways: sideways), send: session.send) { pressed in
             Image(systemName: icon)
                 .font(.title2.bold())
                 .foregroundStyle(pressed ? surface : .white)
