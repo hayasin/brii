@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
-import { projectPointer, readAttitude, screenAspect } from "./motionPointer";
+import { projectPointer, screenAspect } from "./motionPointer";
 import "./MotionDebug.css";
 
-export default function MotionDebug() {
+import type { ConsoleSession } from "../useConsoleSession";
+
+export default function MotionDebug({ session }: { session: ConsoleSession }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   const [current, setCurrent] = useState<THREE.Quaternion | null>(null);
   const [reference, setReference] = useState<THREE.Quaternion | null>(null);
   const [sensitivity, setSensitivity] = useState(1);
   const pointer = reference && current && projectPointer(reference, current, sensitivity);
-  const [closed, setClosed] = useState(false);
+  const [player, setPlayer] = useState(1);
+  const feed = session.feeds[player - 1];
 
   useEffect(() => {
     const container = containerRef.current;
@@ -53,52 +56,44 @@ export default function MotionDebug() {
 
     renderer.render(scene, camera);
 
-    const socket = new WebSocket(
-      "ws://localhost:8081/ws"
-    );
+    const controller = new AbortController();
 
-    socket.onclose = () => {
-      setClosed(true);
+    function reset() {
+      cube.quaternion.identity();
+      renderer.render(scene, camera);
       setCurrent(null);
-    };
-    let latest: THREE.Quaternion | null = null;
-    socket.onmessage = (event) => {
-      try {
-        const message = JSON.parse(event.data);
-
-        if (message.type === "recenter-ir") {
-          setReference(latest);
-          return;
-        }
-        if (message.type !== "motion") return;
-
-        const attitude = readAttitude(message.orientation);
-        if (!attitude) return;
-        latest = attitude;
-        cube.quaternion.copy(attitude);
-        setCurrent(attitude);
-        setReference(previous => previous ?? attitude);
-
-        renderer.render(scene, camera);
-      } catch (error) {
-        console.error(error);
-      }
-    };
+      setReference(null);
+    }
+    feed.subscribe(controller.signal, buttons => {
+      if (!buttons) reset();
+    }, (attitude, _, calibration) => {
+      if (!attitude) return reset();
+      cube.quaternion.copy(attitude);
+      setCurrent(attitude);
+      setReference(calibration);
+      renderer.render(scene, camera);
+    }, setReference);
 
     return () => {
-      socket.onmessage = null;
-      socket.onclose = null;
-      socket.close();
+      controller.abort();
       geometry.dispose();
       materials.forEach((material) => material.dispose());
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, []);
+  }, [feed]);
 
   return (
     <main className="motion-debug">
       <h1>Virtual IR pointer</h1>
+      <p>{session.code ?? session.error ?? "Connecting…"}</p>
+      <label>Inspect player{" "}
+        <select value={player} onChange={event => setPlayer(Number(event.target.value))}>
+          {session.feeds.map((_, i) => (
+            <option key={i} value={i + 1}>P{i + 1} · {session.players.includes(i + 1) ? "Connected" : "Empty"}</option>
+          ))}
+        </select>
+      </label>
       <p>Hold the phone screen up, aim its top edge at the center of the monitor and press Recenter.</p>
       <div className="motion-panels">
         <div ref={containerRef} aria-label="Orientation cube" />
@@ -109,12 +104,12 @@ export default function MotionDebug() {
             )}
           </div>
           <div className="motion-row">
-            <strong>{closed ? "Disconnected" : !current ? "Waiting for motion" :
+            <strong>{session.error ? "Disconnected" : !current ? "Waiting for motion" :
               pointer?.inside ? "On screen" : "Outside screen"}</strong>
             <code>X {pointer?.x.toFixed(3) ?? "—"} · Y {pointer?.y.toFixed(3) ?? "—"}</code>
           </div>
           <div className="motion-row">
-            <button disabled={!current} onClick={() => setReference(current)}>Recenter</button>
+            <button disabled={!current} onClick={feed.recenter}>Recenter</button>
             <label>Sensitivity {sensitivity.toFixed(1)}×
               <input type="range" min="0.2" max="3" step="0.1" value={sensitivity}
                 onChange={event => setSensitivity(event.target.valueAsNumber)} />

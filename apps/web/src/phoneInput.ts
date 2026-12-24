@@ -51,6 +51,14 @@ export function parsePhoneState(
     return;
   }
 
+  return parseMessage(message, onMotion, onRecenter);
+}
+
+function parseMessage(
+  message: Record<string, unknown> | null,
+  onMotion?: Parameters<typeof parsePhoneState>[1],
+  onRecenter?: () => void,
+): PhoneInputState | null | undefined {
   if (message?.type === "recenter-ir") {
     onRecenter?.();
     return;
@@ -60,7 +68,7 @@ export function parsePhoneState(
     onMotion?.(
       readAttitude(message.orientation),
       phoneAcceleration(message.acceleration ?? message.userAcceleration, message.gravity),
-      message.timestamp,
+      message.timestamp as number | undefined,
     );
     return;
   }
@@ -108,23 +116,39 @@ export function parsePhoneInput(
   return state.buttons;
 }
 
-export function listenForPhoneInput(
-  signal: AbortSignal,
-  onInput: (
-    buttons: Set<string> | null,
-    stickX?: number,
-    stickY?: number,
-  ) => void,
-  onMotion: MotionHandler,
-  onRecenter?: () => void,
-) {
-  const url = new URL("/ws", window.location.href);
+export interface SessionStatus {
+  code: string | null;
+  players: number[];
+  error: string | null;
+  connection: "connecting" | "connected" | "disconnected";
+}
 
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  url.port = "8081";
+type Attitude = ReturnType<typeof readAttitude>;
+type Listener = {
+  input: (buttons: Set<string> | null, stickX: number, stickY: number) => void;
+  motion: (attitude: Attitude, acceleration: AccelerationG | null, reference: Attitude) => void;
+  recenter: (reference: Attitude) => void;
+};
 
-  let socket: WebSocket | undefined;
-  let retry: number | undefined;
+// One independent clock, calibration and cached input per physical phone.
+export function createPlayerFeed() {
+  const listeners = new Set<Listener>();
+  let pad: PhoneInputState | null = null;
+  let current: Attitude = null;
+  let reference: Attitude = null;
+  let sample: AccelerationG | null = null;
+
+  function onMotion(attitude: Attitude, acceleration: AccelerationG | null) {
+    current = attitude;
+    reference = attitude ? reference ?? attitude : null;
+    sample = acceleration;
+    for (const listener of listeners) listener.motion(current, sample, reference);
+  }
+
+  function recenter() {
+    reference = current;
+    for (const listener of listeners) listener.recenter(reference);
+  }
 
   let expiry: number | undefined;
   let accelExpiry: number | undefined;
@@ -156,31 +180,99 @@ export function listenForPhoneInput(
 
   function disconnect() {
     clearMotion();
-    onInput(null, 0, 0);
+    current = reference = sample = pad = null;
+    for (const listener of listeners) listener.input(null, 0, 0);
   }
+
+  return {
+    connect() {
+      pad = { buttons: new Set(), stickX: 0, stickY: 0 };
+      for (const listener of listeners) listener.input(pad.buttons, 0, 0);
+    },
+    disconnect,
+    recenter,
+    receive(message: Record<string, unknown>) {
+      const state = parseMessage(message, motion, recenter);
+      if (!state) return;
+      pad = state;
+      for (const listener of listeners) listener.input(state.buttons, state.stickX, state.stickY);
+    },
+    subscribe(signal: AbortSignal, input: Listener["input"], motion: Listener["motion"],
+              recentered: Listener["recenter"]) {
+      if (signal.aborted) return;
+      const listener = { input, motion, recenter: recentered };
+      listeners.add(listener);
+      signal.addEventListener("abort", () => listeners.delete(listener), { once: true });
+      input(pad?.buttons ?? null, pad?.stickX ?? 0, pad?.stickY ?? 0);
+      motion(current, sample, reference);
+    },
+  };
+}
+
+export function createPlayerFeeds() {
+  return Array.from({ length: 4 }, createPlayerFeed);
+}
+
+export function listenForPhoneInput(
+  signal: AbortSignal,
+  feeds: ReturnType<typeof createPlayerFeeds>,
+  onStatus: (status: SessionStatus) => void,
+) {
+  const url = new URL("/ws", window.location.href);
+
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("role", "console");
+  url.port = "8081";
+
+  let socket: WebSocket | undefined;
+  let handshake: number | undefined;
+  let retry: number | undefined;
 
   function connect() {
     if (signal.aborted) return;
 
+    const players = new Set<number>();
+    let code: string | null = null;
+    let error = "Console disconnected";
     socket = new WebSocket(url);
+    handshake = window.setTimeout(() => {
+      error = "Console session timed out";
+      socket?.close();
+    }, 8000);
 
     socket.addEventListener(
       "message",
       (event) => {
-        const state = parsePhoneState(event.data, motion, onRecenter);
-
-        if (state === undefined) return;
-
-        if (state === null) {
-          disconnect();
+        let message;
+        try {
+          message = JSON.parse(event.data);
+        } catch {
           return;
         }
-
-        onInput(
-          state.buttons,
-          state.stickX,
-          state.stickY,
-        );
+        switch (message?.type) {
+          case "session-created":
+            window.clearTimeout(handshake);
+            code = message.code;
+            onStatus({ code, players: [], error: null, connection: "connected" });
+            return;
+          case "error":
+            error = "Session unavailable";
+            return;
+        }
+        const player = message?.player;
+        if (!code || !Number.isInteger(player) || player < 1 || player > feeds.length) return;
+        const feed = feeds[player - 1];
+        if (message.type === "controller-connected") {
+          if (!players.has(player)) feed.connect();
+          players.add(player);
+        } else if (message.type === "controller-disconnected") {
+          players.delete(player);
+          feed.disconnect();
+        } else {
+          if (players.has(player)) feed.receive(message);
+          return;
+        }
+        onStatus({ code, players: [...players].sort(), error: null, connection: "connected" });
       },
       { signal },
     );
@@ -188,7 +280,9 @@ export function listenForPhoneInput(
     socket.addEventListener(
       "close",
       () => {
-        disconnect();
+        window.clearTimeout(handshake);
+        for (const feed of feeds) feed.disconnect();
+        onStatus({ code: null, players: [], error, connection: "disconnected" });
 
         if (!signal.aborted) {
           retry = window.setTimeout(connect, 2000);
@@ -203,7 +297,8 @@ export function listenForPhoneInput(
   signal.addEventListener(
     "abort",
     () => {
-      clearMotion();
+      for (const feed of feeds) feed.disconnect();
+      window.clearTimeout(handshake);
       window.clearTimeout(retry);
       socket?.close();
     },

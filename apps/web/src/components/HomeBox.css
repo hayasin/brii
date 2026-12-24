@@ -100,3 +100,21 @@
     grid-row: span 1;
   }
 }
+.home-box.controllers .tile-content {
+  position: static;
+}
+
+.tile-button {
+  all: unset;
+  cursor: pointer;
+}
+
+.tile-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.tile-button:focus-visible {
+  outline: 2px solid currentColor;
+}

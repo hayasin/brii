@@ -4,20 +4,24 @@ import FileUploader from "./components/FileUploader";
 import EmulatorView from "./components/EmulatorView";
 import { useState } from "react";
 import MotionDebug from "./components/MotionDebug";
+import ControllersView from "./ControllersView";
+import { useConsoleSession } from "./useConsoleSession";
 
 function App() {
-
+  const session = useConsoleSession();
+  const [controllers, setControllers] = useState(false);
   const [game, setGame] = useState<File | null>(null);
 
+  if (new URLSearchParams(window.location.search).has("motion-debug")) return <MotionDebug session={session} />;
 
-  if (new URLSearchParams(window.location.search).has("motion-debug")) return <MotionDebug />;
-
+  if (controllers) {
+    return <ControllersView onExit={() => setControllers(false)}
+      sessionCode={session.code} connectedPlayers={session.players} error={session.error} />;
+  }
   if (game) {
-  return <EmulatorView file={game} onExit={() => setGame(null)}/>;
-  } 
-  
-  else
-  {
+    return <EmulatorView session={session} file={game} onExit={() => setGame(null)} />;
+  }
+
   return (
     <div className="console">
       <header className="console-header">
@@ -37,13 +41,12 @@ function App() {
             />
           </FileUploader>
 
-          <HomeBox title="Controllers" variant="controllers" />
+          <HomeBox title="Controllers" variant="controllers" onClick={() => setControllers(true)} />
           <HomeBox title="Settings" variant="settings" />
         </div>
       </main>
     </div>
   );
-}
 }
 
 export default App;

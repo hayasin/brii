@@ -12,8 +12,6 @@ import (
 	"github.com/gorilla/websocket"
 )
 
-const enabledPlayers = 1
-
 type Session struct {
 	code    string
 	console *websocket.Conn
@@ -114,7 +112,7 @@ func (s *Session) pair(c *websocket.Conn) int {
 		reject(c, "invalid-code")
 		return 0
 	}
-	for i, p := range s.controllers[:enabledPlayers] {
+	for i, p := range s.controllers {
 		if p != nil {
 			continue
 		}

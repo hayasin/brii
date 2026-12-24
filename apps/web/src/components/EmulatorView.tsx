@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { listenForPhoneInput } from "../phoneInput";
+import type { ConsoleSession } from "../useConsoleSession";
 import type { AccelerationG } from "../phoneAcceleration";
 import type { Quaternion } from "three";
 import { projectPointer } from "./motionPointer";
 import "./EmulatorView.css";
 
 interface EmulatorViewProps {
+  session: ConsoleSession;
   file: File;
   onExit: () => void;
 }
@@ -37,6 +38,7 @@ function toPadByte(value: number) {
 }
 
 export default function EmulatorView({
+  session,
   file,
   onExit,
 }: EmulatorViewProps) {
@@ -52,7 +54,9 @@ export default function EmulatorView({
   const [tracking, setTracking] = useState(false);
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
-  const [connectedPhones, setConnectedPhones] = useState(0);
+  // P1 shares its pad with the keyboard. Other remotes stay independent.
+  const playerOne = session.feeds[0];
+  const connectedPhones = session.players.length;
 
   useEffect(() => () => cleanup.current(), []);
 
@@ -208,24 +212,22 @@ export default function EmulatorView({
 
       // Phone controller
 
-      listenForPhoneInput(
+      playerOne.subscribe(
         signal,
         (buttons, stickX = 0, stickY = 0) => {
           if (!buttons) resetMotion();
-          phone = buttons ?? new Set<string>();
+          phone = new Set(buttons);
 
           phoneStickX = buttons === null ? 0 : stickX;
           phoneStickY = buttons === null ? 0 : stickY;
 
-          setConnectedPhones(buttons === null ? 0 : 1);
-
           syncInput();
         },
-        (attitude, sample) => {
+        (attitude, sample, calibration) => {
           if (attitude) {
             if (!current) setTracking(true);
             current = attitude;
-            reference ??= attitude;
+            reference = calibration;
           } else {
             resetMotion();
           }
@@ -235,6 +237,44 @@ export default function EmulatorView({
         },
         recenter.current,
       );
+
+      // Additional slots attach on pairing, even before the first button press.
+      session.feeds.forEach((feed, index) => {
+        if (index === 0) return;
+        let buttons: Set<string> | null = null;
+        let x = 0, y = 0;
+        let pose: Quaternion | null = null;
+        let origin: Quaternion | null = null;
+        let accel: AccelerationG | null = null;
+        function publish() {
+          if (!buttons) return;
+          const hit = origin && pose && projectPointer(origin, pose, sensitivity.current);
+          host.setRemoteInput(index, inputStateFromPressed(buttons, {
+            stickX: toPadByte(x), stickY: toPadByte(y),
+            pointer: hit?.inside ? { x: hit.x, y: hit.y, visible: true } : null,
+            acceleration: accel,
+          }));
+        }
+        feed.subscribe(signal, (pressed, stickX, stickY) => {
+          buttons = pressed;
+          x = stickX;
+          y = stickY;
+          if (!pressed) {
+            pose = origin = accel = null;
+            host.setRemoteInput(index, null);
+            return;
+          }
+          publish();
+        }, (attitude, sample, calibration) => {
+          pose = attitude;
+          origin = calibration;
+          accel = sample;
+          publish();
+        }, calibration => {
+          origin = calibration;
+          publish();
+        });
+      });
 
       // Keyboard controller
 
@@ -315,7 +355,7 @@ export default function EmulatorView({
 
         {tracking && (
           <div className="keyboard-hints">
-            <button className="back-button" onClick={() => recenter.current()}>
+            <button className="back-button" onClick={playerOne.recenter}>
               Recenter IR
             </button>
             <label>IR sensitivity {gain.toFixed(1)}×
@@ -336,10 +376,10 @@ export default function EmulatorView({
             <div
               key={i}
               className={`phone-icon ${
-                i < connectedPhones ? "connected" : ""
+                session.players.includes(i + 1) ? "connected" : ""
               }`}
               aria-label={`Controller ${i + 1}: ${
-                i < connectedPhones
+                session.players.includes(i + 1)
                   ? "connected"
                   : "disconnected"
               }`}

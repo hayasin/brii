@@ -47,6 +47,7 @@ final class ControllerSession: ObservableObject {
     }
 
     @Published private(set) var phase: Phase = .pairing
+    @Published private(set) var player: Int?
     @Published private(set) var connectionError: String?
     @Published private(set) var motionEnabled = false
 
@@ -69,10 +70,11 @@ final class ControllerSession: ObservableObject {
               code.count == 6,
               code.allSatisfy({ "0123456789".contains($0) }) else { return }
 
-        // The current relay accepts connections but does not validate room codes.
-        // Forward the code as a query parameter for future session handling.
         guard var components = URLComponents(string: serverURL) else { return }
-        components.queryItems = [URLQueryItem(name: "code", value: code)]
+        components.queryItems = [
+            URLQueryItem(name: "role", value: "controller"),
+            URLQueryItem(name: "code", value: code)
+        ]
         guard let url = components.url else { return }
 
         connectionError = nil
@@ -93,23 +95,40 @@ final class ControllerSession: ObservableObject {
             self.endSession(error: "Couldn't reach Brii. Check the server and Wi-Fi.")
         }
 
-        // A successful WebSocket ping verifies transport, not code ownership.
-        task.sendPing { [weak self] error in
-            let detail = error?.localizedDescription
-            Task { @MainActor [weak self] in
-                guard let self, self.attempt == currentAttempt else { return }
-                self.timeoutTask?.cancel()
+        receiveMessages(task, attempt: currentAttempt)
+    }
 
-                if let detail {
-                    self.endSession(error: detail)
-                    return
-                }
+    private struct ServerEvent: Decodable {
+        let type: String
+        let player: Int?
+        let reason: String?
+    }
 
-                self.phase = .connected
-                self.receiveMessages(task, attempt: currentAttempt)
-                self.sendState()
-                self.startMotion()
+    private func handle(_ event: ServerEvent) {
+        switch event.type {
+        case "paired":
+            guard phase == .connecting, let slot = event.player, (1...4).contains(slot) else {
+                endSession(error: "Invalid player assignment.")
+                return
             }
+            timeoutTask?.cancel()
+            player = slot
+            phase = .connected
+            sendState()
+            startMotion()
+        case "error":
+            switch event.reason {
+            case "invalid-code":
+                endSession(error: "Invalid code. Check the code on your console.")
+            case "session-full":
+                endSession(error: "No player slots available on this console.")
+            default:
+                endSession(error: "Couldn't pair with this console.")
+            }
+        case "session-closed":
+            endSession(error: "Console disconnected. Enter a new code to reconnect.")
+        default:
+            break
         }
     }
 
@@ -121,9 +140,14 @@ final class ControllerSession: ObservableObject {
         receiveTask = Task { [weak self] in
             do {
                 while !Task.isCancelled {
-                    // The current controller is a sender. Read incoming frames
-                    // so disconnects are detected, even if the phone is idle.
-                    _ = try await task.receive()
+                    let frame = try await task.receive()
+                    guard let self, self.attempt == currentAttempt else { return }
+                    guard case .string(let text) = frame,
+                          let event = try? JSONDecoder().decode(ServerEvent.self, from: Data(text.utf8)) else {
+                        self.endSession(error: "Unexpected response from Brii.")
+                        return
+                    }
+                    self.handle(event)
                 }
             } catch {
                 guard !Task.isCancelled,
@@ -151,6 +175,7 @@ final class ControllerSession: ObservableObject {
         stickX = 0
         stickY = 0
         socket = nil
+        player = nil
         phase = .pairing
         connectionError = error
 
@@ -423,7 +448,7 @@ struct PairingScreen: View {
                             .foregroundStyle(.white.opacity(0.7))
                     }
 
-                    Text("Development mode · any six-digit code works on the local relay.")
+                    Text("Open Controllers on your Brii console to find the code.")
                         .font(.footnote)
                         .foregroundStyle(.white.opacity(0.48))
                         .multilineTextAlignment(.center)
@@ -476,12 +501,21 @@ struct ControllerScreen: View {
                     .fill(.green)
                     .frame(width: 7, height: 7)
 
-                ViewThatFits(in: .horizontal) {
-                    Text("Connected")
-                    Color.clear.frame(width: 0, height: 0)
+                if let player = session.player {
+                    VStack(spacing: 4) {
+                        Text("P\(player)")
+                            .font(.caption.bold())
+                        HStack(spacing: 3) {
+                            ForEach(1...4, id: \.self) { slot in
+                                Circle()
+                                    .fill(slot == player ? accent : Color.white.opacity(0.25))
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Connected as Player \(player)")
                 }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.white.opacity(0.66))
 
                 Spacer(minLength: 0)
 

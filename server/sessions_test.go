@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -67,7 +68,7 @@ func TestPairingLifecycle(t *testing.T) {
 	p := dial(url)
 	expectEvent(t, p, paired)
 	expectEvent(t, a, connected)
-	expectEvent(t, dial(url), `{"type":"error","reason":"session-full"}`)
+
 	p.Close()
 	expectEvent(t, a, `{"type":"controller-disconnected","player":1}`)
 	q := dial(url)
@@ -124,7 +125,37 @@ func TestCompetingControllers(t *testing.T) {
 			})
 		}
 	})
-	if winners.Load() != 1 {
+	if winners.Load() != 4 {
 		t.Fatal(winners.Load())
+	}
+}
+
+func TestFourPlayers(t *testing.T) {
+	dial := sockets(t)
+	console := dial("role=console")
+	url := pairingURL(t, console)
+	var phones [4]*websocket.Conn
+	pair := func(slot int) {
+		t.Helper()
+		phones[slot-1] = dial(url)
+		expectEvent(t, phones[slot-1], fmt.Sprintf(`{"type":"paired","player":%d}`, slot))
+		expectEvent(t, console, fmt.Sprintf(`{"type":"controller-connected","player":%d}`, slot))
+	}
+	for i := range phones {
+		pair(i + 1)
+	}
+	expectEvent(t, dial(url), `{"type":"error","reason":"session-full"}`)
+	phones[1].Close()
+	expectEvent(t, console, `{"type":"controller-disconnected","player":2}`)
+	pair(2)
+	for i, phone := range phones {
+		if err := phone.WriteJSON(map[string]any{"type": "motion", "player": 99}); err != nil {
+			t.Fatal(err)
+		}
+		expectEvent(t, console, fmt.Sprintf(`{"type":"motion","player":%d}`, i+1))
+	}
+	console.Close()
+	for _, phone := range phones {
+		expectEvent(t, phone, `{"type":"session-closed"}`)
 	}
 }
