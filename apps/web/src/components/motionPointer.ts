@@ -22,3 +22,12 @@ export function projectPointer(reference: Quaternion, current: Quaternion, sensi
     y: Math.min(1, Math.max(0, y)),
   };
 }
+
+export function readAttitude(value: unknown): Quaternion | null {
+  if (!value || typeof value !== "object") return null;
+  const { x, y, z, w } = value as Partial<Quaternion>;
+  if (![x, y, z, w].every(Number.isFinite)) return null;
+  const q = new Quaternion(x, y, z, w);
+  const norm = q.lengthSq();
+  return norm > 0 && Number.isFinite(norm) ? q.normalize() : null;
+}

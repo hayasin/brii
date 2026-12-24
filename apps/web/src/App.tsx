@@ -10,6 +10,8 @@ function App() {
   const [game, setGame] = useState<File | null>(null);
 
 
+  if (new URLSearchParams(window.location.search).has("motion-debug")) return <MotionDebug />;
+
   if (game) {
   return <EmulatorView file={game} onExit={() => setGame(null)}/>;
   } 
@@ -17,8 +19,6 @@ function App() {
   else
   {
   return (
-    //  <MotionDebug />
-    
     <div className="console">
       <header className="console-header">
         <div className="logo">brii.</div>

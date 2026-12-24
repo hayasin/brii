@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
-import { projectPointer, screenAspect } from "./motionPointer";
+import { projectPointer, readAttitude, screenAspect } from "./motionPointer";
 import "./MotionDebug.css";
 
 export default function MotionDebug() {
@@ -61,19 +61,20 @@ export default function MotionDebug() {
       setClosed(true);
       setCurrent(null);
     };
+    let latest: THREE.Quaternion | null = null;
     socket.onmessage = (event) => {
       try {
         const message = JSON.parse(event.data);
 
+        if (message.type === "recenter-ir") {
+          setReference(latest);
+          return;
+        }
         if (message.type !== "motion") return;
 
-        const { x, y, z, w } = message.orientation;
-
-        if (![x, y, z, w].every(Number.isFinite)) return;
-
-        const attitude = new THREE.Quaternion(x, y, z, w);
-        if (!(attitude.lengthSq() > 0) || !Number.isFinite(attitude.lengthSq())) return;
-        attitude.normalize();
+        const attitude = readAttitude(message.orientation);
+        if (!attitude) return;
+        latest = attitude;
         cube.quaternion.copy(attitude);
         setCurrent(attitude);
         setReference(previous => previous ?? attitude);

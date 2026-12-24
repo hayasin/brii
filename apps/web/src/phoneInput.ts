@@ -1,3 +1,12 @@
+import { readAttitude } from "./components/motionPointer.ts";
+
+import { phoneAcceleration, type AccelerationG } from "./phoneAcceleration.ts";
+
+type MotionHandler = (
+  attitude: ReturnType<typeof readAttitude>,
+  acceleration: AccelerationG | null,
+) => void;
+
 // The Wii core reads the same digital controls as the GameCube pad.
 const phoneButtons = new Map([
   ["a", "A"],
@@ -29,6 +38,8 @@ function parseAxis(value: unknown): number {
 // undefined means the message is invalid or unrelated.
 export function parsePhoneState(
   data: unknown,
+  onMotion?: (attitude: ReturnType<typeof readAttitude>, acceleration: AccelerationG | null, timestamp?: number) => void,
+  onRecenter?: () => void,
 ): PhoneInputState | null | undefined {
   if (typeof data !== "string") return;
 
@@ -37,6 +48,20 @@ export function parsePhoneState(
   try {
     message = JSON.parse(data);
   } catch {
+    return;
+  }
+
+  if (message?.type === "recenter-ir") {
+    onRecenter?.();
+    return;
+  }
+
+  if (message?.type === "motion") {
+    onMotion?.(
+      readAttitude(message.orientation),
+      phoneAcceleration(message.acceleration ?? message.userAcceleration, message.gravity),
+      message.timestamp,
+    );
     return;
   }
 
@@ -90,6 +115,8 @@ export function listenForPhoneInput(
     stickX?: number,
     stickY?: number,
   ) => void,
+  onMotion: MotionHandler,
+  onRecenter?: () => void,
 ) {
   const url = new URL("/ws", window.location.href);
 
@@ -99,6 +126,39 @@ export function listenForPhoneInput(
   let socket: WebSocket | undefined;
   let retry: number | undefined;
 
+  let expiry: number | undefined;
+  let accelExpiry: number | undefined;
+  let lastTimestamp: number | undefined;
+
+  function clearMotion() {
+    window.clearTimeout(expiry);
+    window.clearTimeout(accelExpiry);
+    lastTimestamp = undefined;
+  }
+
+  function motion(attitude: Parameters<MotionHandler>[0], acceleration: AccelerationG | null,
+                  timestamp?: number) {
+    // Core Motion timestamps are monotonic seconds since phone boot.
+    if (timestamp !== undefined) {
+      if (!Number.isFinite(timestamp) || (lastTimestamp !== undefined && timestamp <= lastTimestamp)) return;
+      lastTimestamp = timestamp;
+    }
+    window.clearTimeout(expiry);
+    window.clearTimeout(accelExpiry);
+    // Do not hold a swing peak for the full IR timeout when motion stops.
+    if (acceleration) accelExpiry = window.setTimeout(() => onMotion(attitude, null), 200);
+    expiry = window.setTimeout(() => {
+      clearMotion();
+      onMotion(null, null);
+    }, 500);
+    onMotion(attitude, acceleration);
+  }
+
+  function disconnect() {
+    clearMotion();
+    onInput(null, 0, 0);
+  }
+
   function connect() {
     if (signal.aborted) return;
 
@@ -107,12 +167,12 @@ export function listenForPhoneInput(
     socket.addEventListener(
       "message",
       (event) => {
-        const state = parsePhoneState(event.data);
+        const state = parsePhoneState(event.data, motion, onRecenter);
 
         if (state === undefined) return;
 
         if (state === null) {
-          onInput(null, 0, 0);
+          disconnect();
           return;
         }
 
@@ -128,7 +188,7 @@ export function listenForPhoneInput(
     socket.addEventListener(
       "close",
       () => {
-        onInput(null, 0, 0);
+        disconnect();
 
         if (!signal.aborted) {
           retry = window.setTimeout(connect, 2000);
@@ -143,6 +203,7 @@ export function listenForPhoneInput(
   signal.addEventListener(
     "abort",
     () => {
+      clearMotion();
       window.clearTimeout(retry);
       socket?.close();
     },

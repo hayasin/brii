@@ -1,8 +1,8 @@
 # Wii Remote IR pointing in Dolphin
 
-Dolphin accepts a cursor as input and simulates what the remote's camera would see. The game receives infrared dots and interprets them to position its own cursor. **For Brii's first integration, use Dolphin's existing Point control.** That keeps sensor-bar geometry, camera configuration and report packing in Dolphin.
+Dolphin accepts a cursor as input and simulates what the remote's camera would see. The game receives infrared dots and interprets them to position its own cursor. **Brii uses Dolphin's existing Point control.** That keeps sensor-bar geometry, camera configuration and report packing in Dolphin.
 
-This is a source trace of the Dolphin tree under `emulator/vendor/dolphin` and the local browser adapter. The proposed mapping below has not been tested in a running Wii title.
+This is a source trace of the Dolphin tree under `emulator/vendor/dolphin` and the local browser adapter. The mapping was checked in Wii Sports with synthetic input.
 
 ## From the phone to Point
 
@@ -17,13 +17,13 @@ The [motion debug projection](../apps/web/src/components/motionPointer.ts) uses 
 
 Use `X = 2u - 1` and `Y = 1 - 2v`. This maps control ranges. The game's final cursor can still differ because of camera perspective, bar placement and game calibration.
 
-The [browser core](../emulator/core/upstream/dolphin_web_core.cpp) reads a mutex-protected button mask. [InitializeWiiRemote](../emulator/core/upstream/dolphin_web_wiimote.h) registers an input override for emulated remote 1. Today it handles buttons and the D-pad and returns `std::nullopt` for other controls. There is no phone pointer in that callback.
+The [browser core](../emulator/core/upstream/dolphin_web_core.cpp) reads a mutex-protected input snapshot. [InitializeWiiRemote](../emulator/core/upstream/dolphin_web_wiimote.h) registers an override for emulated remote 1, including buttons, D-pad and group `IR` controls `X` and `Y`. It latches the snapshot on X for the subsequent Y query.
 
-A future adapter could extend the input snapshot with a pointer and validity flag, keeping both axes from the same sample. Handle group `IR`, controls `X` and `Y`, alongside the existing button mappings.
+[Gameplay](../apps/web/src/components/EmulatorView.tsx) sends `pointer: {x, y, visible: true}` for hits and `pointer: null` for hidden input, independently of both analog sticks. [Input transport](../emulator/src/input-transport.js) carries X, Y and a mode through shared memory and worker messages. The main-thread and worker paths append these three values after generation in `SetInputState`. Rebuild with `npm run build:mac` in `emulator` when changing this interface.
 
-- **Phone pointing inactive** — return `std::nullopt` to preserve configured Dolphin input.
-- **Active and visible** — supply both signed values. Overrides run after cursor adjustment and auto-hide, so a finite X can restore visibility.
-- **Active but outside, stale or disconnected** — hide the pointer. Brii clamps outside coordinates for display and returns no hit for backward rays. Preserve that distinction from a valid edge hit. Pass validity across the bridge and translate it to quiet NaN for X and zero for Y inside C++. Dolphin's `IsVisible()` checks X for NaN. Returning zero for both would aim at center.
+- **Pointer field omitted (mode 0)** — return `std::nullopt` to preserve configured Dolphin input.
+- **Active and visible (mode 2)** — supply both signed values. Overrides run after cursor adjustment and auto-hide, so a finite X can restore visibility.
+- **Active but outside, stale or disconnected (mode 1)** — hide the pointer. Brii clamps outside coordinates for display and returns no hit for backward rays. Preserve that distinction from a valid edge hit. Pass validity across the bridge and translate it to quiet NaN for X and zero for Y inside C++. Dolphin's `IsVisible()` checks X for NaN. Returning zero for both would aim at center.
 
 ## How Dolphin creates camera points
 
@@ -58,8 +58,22 @@ For each projected homogeneous point, Dolphin truncates `(1 - x/w) × 512` and `
 
 See [report layouts](../emulator/vendor/dolphin/Source/Core/Core/HW/WiimoteCommon/DataReport.cpp) and [report IDs](../emulator/vendor/dolphin/Source/Core/Core/HW/WiimoteCommon/WiimoteConstants.h). For reports with IR, Dolphin calls `CameraLogic::Update` and reads the selected range over the emulated bus. Disabled tracking, an unknown mode or a failed camera read yields all-ones data. A buttons-only report carries no IR bytes at all.
 
-## Verification plan
+## Using and testing the pointer
 
-1. Check physical axis signs, recentering and drift using the [iPhone checklist](../apps/web/test/motionPointer.md).
-2. When a bridge exists, replay the table above with IMU Point and passthrough disabled. Inspect the signed overrides first, then `camera_points` with the bar powered. Verify two visible dots at neutral and distinguish a valid edge hit from loss of tracking.
-3. In a title that requests IR, check the selected report and tracking registers before tuning sensitivity. Compare horizontal, vertical and diagonal motion with the debug page. Test loss and recovery, including a stopped phone stream, while holding a button.
+Start gameplay and enable motion on the phone. The first valid orientation centers the pointer. Aim the top edge at the monitor with the display up and press **Recenter IR** to change the reference. Adjust sensitivity in the header. Off-screen aim keeps the reference. Invalid motion, disconnection or 500 ms of silence hides the pointer and resets calibration. Stopping motion alone leaves buttons and sticks active.
+
+- In `emulator`, run `npm run test:wiimote` for synthetic center, corners, axis movement, invalid hits and recovery with A+B and independent stick bytes. Run `npm test` for the broader suite.
+- In `apps/web`, run `node --test test/*.mjs` for projection and phone message tests. Open `/?motion-debug` for the [physical iPhone checklist](../apps/web/test/motionPointer.md).
+- In Wii Sports, the rebuilt core moved and hid the hand with synthetic coordinates and accepted A+B on the title screen. Synthetic motion messages also moved the hand and Recenter IR returned it to center. Actual phone orientation, drift and latency still need hardware checks.
+
+### Diagnosing a stationary hand
+
+On the Wii Sports title screen, click **Test IR**. It supplies center, left, right and center for 900 ms each through the live gameplay input path. The phone takes over again automatically. Keyboard, button and stick input remain live.
+
+| Header after the test | What to check |
+| --- | --- |
+| Waiting for motion | The browser has no current valid attitude. Check the phone's motion control even if buttons work. |
+| IR off screen | Aim the top edge at the monitor, display up, and click Recenter IR. |
+| IR X and Y | These are coordinates sent to the host, before Dolphin processes them. Turn the phone a few degrees and check that the values change. |
+
+If the test values change but the hand stays fixed on the title screen, check that the page was loaded with the rebuilt core. A tab left open during a rebuild can still have the previous worker and WASM instance.

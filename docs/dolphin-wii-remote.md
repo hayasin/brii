@@ -60,11 +60,13 @@ Buttons are bits in two bytes. Dolphin's sideways setting remaps the D-pad direc
 
 ### Accelerometer
 
+See [Wii Remote acceleration in Brii](dolphin-accelerometer.md) for the implemented bridge, calibration, and Tennis test.
+
 The remote measures acceleration on three axes, including gravity. Lying flat and still it reads +1 g on Z. Dolphin combines real or simulated motion with the remote's orientation, then converts it to the hardware's 10-bit format. With no motion source it reports gravity alone.
 
 ### Pointer (IR camera)
 
-See [Wii Remote IR pointing in Dolphin](dolphin-ir.md) for the camera pipeline, report formats and proposed Brii input mapping.
+See [Wii Remote IR pointing in Dolphin](dolphin-ir.md) for the camera pipeline, report formats and Brii input mapping.
 
 The remote does not know where the screen is. Its camera sees up to four infrared dots from the sensor bar and reports their positions on a 1024 by 768 grid ([WiiBrew](https://wiibrew.org/wiki/Wii_Remote)). Dolphin works out where those dots would appear from the simulated remote's position, rotation and field of view. With the sensor bar off, the camera sees nothing.
 
@@ -88,25 +90,9 @@ Dolphin already accepts motion over the network through **DSU** (also called Cem
 
 ### The browser build is different
 
-A web page cannot receive UDP, so DSU will not work directly with your wasm fork. You would likely add a function exported from WebAssembly that writes your phone's input into the emulator, either through the motion input groups or straight into `DesiredWiimoteState`. The upstream project I checked reported [no Wii Remote input](https://github.com/dougchansan/wasm-dolphin) and experimental Wii support, so first confirm what your fork compiles.
+Brii sends the controller snapshot to the local WASM core through `SetInputState`. The emulated remote reads buttons, IR and acceleration through Dolphin's existing control overrides. The phone sends acceleration and gravity in device coordinates. The browser combines them, and the bridge converts to m/s² before Dolphin packs the report.
 
-### Converting Core Motion data
-
-- Add `gravity` and `userAcceleration`, then check the signs. iOS reads -1 g on Z when flat and face up, the opposite of the Wii.
-- Core Motion gives rotation in radians per second. DSU expects degrees per second.
-- Map and test one axis at a time. Portrait and landscape need different mappings.
-- There is no IR camera on the phone. Drive the pointer from gyroscope rotation and add a recentre button. Dolphin already has this kind of motion pointing.
-
-### Suggested order
-
-1. Run native Dolphin on your Mac and feed it buttons over DSU.
-2. Add accelerometer, then gyroscope, and check them in Dolphin's controller settings.
-3. Add B, plus, minus and recentre to the app.
-4. Only then move the same input into the browser build.
-
-## What I did not verify
-
-I read a stored copy of `WiimoteEmu.cpp` and the WiiBrew protocol page. I did not read the camera, MotionPlus, command handling or Bluetooth source in detail, and I have not run any of it. Check your fork against current Dolphin, since older forks may differ.
+The [IR pointer](dolphin-ir.md) and [accelerometer](dolphin-accelerometer.md) use independent fields. Recenter changes the aim reference only. Rotation rate is available in the Swift message but is not currently connected to MotionPlus.
 
 ### CONTROL SCHEME
 
