@@ -1,37 +1,48 @@
 import { useEffect, useRef, useState } from "react";
+import { listenForPhoneInput } from "../phoneInput";
 import "./EmulatorView.css";
 
 interface EmulatorViewProps {
   file: File;
   onExit: () => void;
-  connectedPhones?: number;
 }
 
 async function getWiiCoreId() {
   if (new URLSearchParams(window.location.search).get("coreid")) return;
 
-  // The bundled core predates Wii Remote input. Follow the same build as npm run play.
   const response = await fetch("/emulator/build/mac-coreid", {
     cache: "no-store",
   });
+
   const id = response.ok ? (await response.text()).trim() : "";
+
   if (!/^[a-f0-9]{64}$/.test(id)) {
     throw new Error(
       "Wii core unavailable. Check the emulator server and run npm run build:mac in emulator.",
     );
   }
+
   return id;
+}
+
+function toPadByte(value: number) {
+  if (!Number.isFinite(value)) return 128;
+
+  const clamped = Math.max(-1, Math.min(1, value));
+
+  return Math.round(128 + clamped * 96);
 }
 
 export default function EmulatorView({
   file,
   onExit,
-  connectedPhones = 0,
 }: EmulatorViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cleanup = useRef<() => void>(() => {});
+
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
+  const [connectedPhones, setConnectedPhones] = useState(0);
 
   useEffect(() => () => cleanup.current(), []);
 
@@ -39,15 +50,22 @@ export default function EmulatorView({
     const canvas = canvasRef.current;
 
     if (!canvas || started) return;
+
     setStarted(true);
+
+    const listeners = new AbortController();
+    const { signal } = listeners;
+
+    cleanup.current = () => listeners.abort();
 
     try {
       const path = "/emulator/src/core-host.js";
       const inputPath = "/emulator/src/input.js";
       const audioPath = "/emulator/src/audio.js";
+
       const [
         { EmulatorHost },
-        { resolveKeyboardButton, inputStateFromPressed },
+        { resolveKeyboardButton, inputStateFromPressed, mergePressedSets },
         { AudioController },
         defaultCoreId,
       ] = await Promise.all([
@@ -57,13 +75,17 @@ export default function EmulatorView({
         getWiiCoreId(),
       ]);
 
+      if (signal.aborted) return;
+
       const host = new EmulatorHost({
         canvas,
         defaultVideo: "wgpu",
         defaultCoreId,
         onStatus: console.log,
       });
-      const listeners = new AbortController();
+
+      const audio = new AudioController();
+
       cleanup.current = () => {
         listeners.abort();
         host.setAudioMuted(true);
@@ -72,9 +94,13 @@ export default function EmulatorView({
       };
 
       await host.init();
-      if (listeners.signal.aborted) return;
+
+      if (signal.aborted) return;
+
       await host.mountFile(file);
-      if (listeners.signal.aborted) return;
+
+      if (signal.aborted) return;
+
       if (
         host.mode !== "dolphin" ||
         !host.upstreamCoreBuild.candidate ||
@@ -85,31 +111,80 @@ export default function EmulatorView({
         );
       }
 
-      const pressed = new Set<string>();
-      function updateInput(event: KeyboardEvent) {
-        const button = resolveKeyboardButton(event.code);
-        if (!button) return;
-        event.preventDefault();
-        if (event.repeat) return;
+      // Keyboard and phone input state
 
-        if (event.type === "keydown") pressed.add(button);
-        else pressed.delete(button);
-        host.setInputState(inputStateFromPressed(pressed));
+      const keyboard = new Set<string>();
+      let phone = new Set<string>();
+
+      let phoneStickX = 0;
+      let phoneStickY = 0;
+
+      function syncInput() {
+        const pressed = mergePressedSets(keyboard, phone);
+
+        host.setInputState(
+          inputStateFromPressed(pressed, {
+            stickX: toPadByte(phoneStickX),
+            stickY: toPadByte(phoneStickY),
+          }),
+        );
       }
 
-      const { signal } = listeners;
-      window.addEventListener("keydown", updateInput, { signal });
-      window.addEventListener("keyup", updateInput, { signal });
-      window.addEventListener(
-        "blur",
-        () => {
-          pressed.clear();
-          host.setInputState(inputStateFromPressed(pressed));
+      function releaseInput() {
+        keyboard.clear();
+        phone.clear();
+
+        phoneStickX = 0;
+        phoneStickY = 0;
+
+        syncInput();
+      }
+
+      // Phone controller
+
+      listenForPhoneInput(
+        signal,
+        (buttons, stickX = 0, stickY = 0) => {
+          phone = buttons ?? new Set<string>();
+
+          phoneStickX = buttons === null ? 0 : stickX;
+          phoneStickY = buttons === null ? 0 : stickY;
+
+          setConnectedPhones(buttons === null ? 0 : 1);
+
+          syncInput();
         },
-        { signal },
       );
 
-      const audio = new AudioController();
+      // Keyboard controller
+
+      function updateInput(event: KeyboardEvent) {
+        const button = resolveKeyboardButton(event.code);
+
+        if (!button) return;
+
+        event.preventDefault();
+
+        if (event.repeat) return;
+
+        if (event.type === "keydown") {
+          keyboard.add(button);
+        } else {
+          keyboard.delete(button);
+        }
+
+        syncInput();
+      }
+
+      window.addEventListener("keydown", updateInput, { signal });
+      window.addEventListener("keyup", updateInput, { signal });
+      window.addEventListener("blur", releaseInput, { signal });
+
+      signal.addEventListener("abort", releaseInput, {
+        once: true,
+      });
+
+      // Audio
 
       audio.setSource((frames: number) => host.mixAudio(frames));
 
@@ -118,13 +193,24 @@ export default function EmulatorView({
       );
 
       await audio.setMuted(false);
+
+      if (signal.aborted) return;
+
       host.setAudioMuted(false);
 
+      // Start emulator
+
       host.start();
+
       console.log("Renderer", host.videoBackend);
     } catch (err) {
       cleanup.current();
-      setError(err instanceof Error ? err.message : "Failed to load the game.");
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load the game.",
+      );
     }
   }
 
@@ -143,9 +229,13 @@ export default function EmulatorView({
           {Array.from({ length: 4 }, (_, i) => (
             <div
               key={i}
-              className={`phone-icon ${i < connectedPhones ? "connected" : ""}`}
+              className={`phone-icon ${
+                i < connectedPhones ? "connected" : ""
+              }`}
               aria-label={`Controller ${i + 1}: ${
-                i < connectedPhones ? "connected" : "disconnected"
+                i < connectedPhones
+                  ? "connected"
+                  : "disconnected"
               }`}
             />
           ))}
@@ -168,7 +258,8 @@ export default function EmulatorView({
         <span>{file.name.replace(/\.wbfs$/i, "")}</span>
 
         <div className="keyboard-hints">
-          <kbd>X</kbd> A<kbd>Z</kbd> B
+          <kbd>X</kbd> A
+          <kbd>Z</kbd> B
         </div>
       </footer>
     </div>

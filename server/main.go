@@ -1,13 +1,14 @@
 package main
 
 import (
+    "encoding/json"
     "fmt"
     "log"
     "net/http"
     "sync"
+    "time"
 
     "github.com/gorilla/websocket"
-    "time"
 )
 
 // 1. WebSocket configuration
@@ -24,11 +25,27 @@ var upgrader = websocket.Upgrader{
 
 var clients = make(map[*websocket.Conn]bool) // store every WebSocket connection
 var clientsMu sync.Mutex // mutex that prevents multiple handlers from accessing or modifying the clients map concurrently
+var activeController *websocket.Conn
 
 func broadcast(sender *websocket.Conn, messageType int, message []byte) {
+    var event struct {
+        Type string
+        Buttons []string
+    }
+    isInput := messageType == websocket.TextMessage &&
+        json.Unmarshal(message, &event) == nil && event.Type == "input" && event.Buttons != nil
+
     clientsMu.Lock()
     defer clientsMu.Unlock()
 
+    // The first Wii Remote uses the latest full button snapshot.
+    if isInput {
+        activeController = sender
+    }
+    broadcastLocked(sender, messageType, message)
+}
+
+func broadcastLocked(sender *websocket.Conn, messageType int, message []byte) {
     for client := range clients {
         if client == sender {
             continue
@@ -65,6 +82,10 @@ func handleWebSocket(w http.ResponseWriter, r *http.Request) {
     defer func() {
         clientsMu.Lock()
         delete(clients, conn)
+        if activeController == conn {
+            activeController = nil
+            broadcastLocked(conn, websocket.TextMessage, []byte(`{"type":"controller-disconnected"}`))
+        }
         clientsMu.Unlock()
 
         conn.Close()

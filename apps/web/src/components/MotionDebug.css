@@ -1,0 +1,74 @@
+.motion-debug {
+  max-width: 1120px;
+  margin: auto;
+  padding: 4vw;
+}
+
+.motion-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  margin-top: 32px;
+}
+
+.motion-panels canvas {
+  display: block;
+  width: 100% !important;
+  height: auto !important;
+  border-radius: 12px;
+}
+
+.motion-screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background:
+    linear-gradient(#578098, #578098) center / 1px 100% no-repeat,
+    linear-gradient(#578098, #578098) center / 100% 1px no-repeat,
+    #14191f;
+}
+
+.motion-screen span {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  border: 3px solid white;
+  border-radius: 50%;
+  background: #00a9df;
+  box-shadow: 0 0 12px #00a9df;
+}
+
+.motion-row, .motion-row label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.motion-row {
+  margin-top: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.motion-row button {
+  border: none;
+  border-radius: 8px;
+  padding: 10px 18px;
+  background: #146997;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+}
+
+.motion-row button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (max-width: 760px) {
+  .motion-panels { grid-template-columns: 1fr; }
+  .motion-panels section { grid-row: 1; }
+  .motion-panels canvas { max-width: 360px; }
+}

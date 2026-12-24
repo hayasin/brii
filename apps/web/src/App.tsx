@@ -3,6 +3,7 @@ import "./App.css";
 import FileUploader from "./components/FileUploader";
 import EmulatorView from "./components/EmulatorView";
 import { useState } from "react";
+import MotionDebug from "./components/MotionDebug";
 
 function App() {
 
@@ -16,6 +17,7 @@ function App() {
   else
   {
   return (
+    //  <MotionDebug />
     
     <div className="console">
       <header className="console-header">

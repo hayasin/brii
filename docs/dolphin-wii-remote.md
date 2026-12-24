@@ -64,6 +64,8 @@ The remote measures acceleration on three axes, including gravity. Lying flat an
 
 ### Pointer (IR camera)
 
+See [Wii Remote IR pointing in Dolphin](dolphin-ir.md) for the camera pipeline, report formats and proposed Brii input mapping.
+
 The remote does not know where the screen is. Its camera sees up to four infrared dots from the sensor bar and reports their positions on a 1024 by 768 grid ([WiiBrew](https://wiibrew.org/wiki/Wii_Remote)). Dolphin works out where those dots would appear from the simulated remote's position, rotation and field of view. With the sensor bar off, the camera sees nothing.
 
 ### MotionPlus
