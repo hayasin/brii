@@ -39,3 +39,23 @@ func TestControllerDisconnect(t *testing.T) {
 	phone.Close()
 	expect(`{"type":"controller-disconnected"}`)
 }
+
+func TestWebSocketOrigins(t *testing.T) {
+	const frontend = "https://brii-brown.vercel.app"
+	t.Setenv("FRONTEND_ORIGIN", frontend)
+	for origin, want := range map[string]bool{
+		"":                         true,
+		"http://localhost:5173":    true,
+		frontend:                   true,
+		frontend + ".example.org":  false,
+		"https://other.vercel.app": false,
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/ws", nil)
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if got := upgrader.CheckOrigin(req); got != want {
+			t.Errorf("origin %q allowed = %v, want %v", origin, got, want)
+		}
+	}
+}

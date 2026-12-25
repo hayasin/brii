@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -19,7 +20,8 @@ var upgrader = websocket.Upgrader{
 		log.Println("Connection origin:", origin)
 
 		return origin == "http://localhost:5173" ||
-			origin == ""
+			origin == "" ||
+			origin == os.Getenv("FRONTEND_ORIGIN")
 	},
 }
 

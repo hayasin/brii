@@ -64,9 +64,7 @@ final class ControllerSession: ObservableObject {
     @Published private(set) var connectionError: String?
     @Published private(set) var motionEnabled = false
 
-    // Physical iPhone: use your Mac's LAN address.
-    // Simulator: ws://127.0.0.1:8081/ws
-    private let serverURL = "ws://10.0.0.192:8081/ws"
+    private let serverURL = "wss://brii-server.onrender.com/ws"
 
     private var socket: URLSessionWebSocketTask?
     private var attempt = UUID()

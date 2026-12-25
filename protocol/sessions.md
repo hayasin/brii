@@ -1,6 +1,6 @@
 # Brii WebSocket sessions
 
-Use JSON text frames on port 8081. Each console owns one in-memory session. Codes are six-digit strings, including leading zeros. A code stays valid until the console disconnects or the server restarts.
+Use JSON text frames over WebSocket. The public endpoint is `wss://brii-server.onrender.com/ws`. The Go process listens on port 8081. Each console owns one in-memory session. Codes are six-digit strings, including leading zeros. A code stays valid until the console disconnects or the server restarts.
 
 | Connection or event | Server response |
 | --- | --- |
@@ -24,7 +24,7 @@ Build the local candidate with `npm run build:mac` in `emulator`. With the emula
 
 ## Browser walkthrough
 
-Run `cd server && go run .` from the repository root. Start the web app and open DevTools on `http://localhost:5173`, the allowed browser origin. Brii creates one session per tab. Open Controllers and enter the displayed code on the iPhone. The phone and browser must reach the same Go server. Check the LAN address in the iPhone app's `ControllerSession.serverURL`. Home and gameplay keep the same session. After a server disconnect the browser retries automatically and the phone needs the new code.
+Run `cd server && go run .` from the repository root. Start the web app and open DevTools on `http://localhost:5173`, the allowed browser origin. Brii creates one session per tab. Open Controllers and enter the displayed code on the iPhone. The phone and browser must reach the same Go server. Set `VITE_WS_URL=wss://brii-server.onrender.com/ws` before building the web app to match the iOS default. Without an override, production uses Render and development uses port 8081 on the browser host. Set `FRONTEND_ORIGIN=https://brii-brown.vercel.app` on Render without a trailing slash. The server also accepts localhost on port 5173 and native clients without an Origin header. Home and gameplay keep the same session. After a server disconnect the browser retries automatically and the phone needs the new code.
 
 The snippets below create two additional independent test sessions. Filter the log for their labels.
 

@@ -218,11 +218,14 @@ export function listenForPhoneInput(
   feeds: ReturnType<typeof createPlayerFeeds>,
   onStatus: (status: SessionStatus) => void,
 ) {
-  const url = new URL("/ws", window.location.href);
-
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  const endpoint = import.meta.env?.VITE_WS_URL?.trim() ||
+    (import.meta.env?.PROD ? "wss://brii-server.onrender.com/ws" : "");
+  const url = new URL(endpoint || "/ws", window.location.href);
+  if (!endpoint) {
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.port = "8081";
+  }
   url.searchParams.set("role", "console");
-  url.port = "8081";
 
   let socket: WebSocket | undefined;
   let handshake: number | undefined;
