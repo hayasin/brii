@@ -12,7 +12,20 @@
 .game-header {
   display: flex;
   align-items: center;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+
+.game-session-code {
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.game-session-code strong {
+  margin-left: 6px;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
 }
 
 .game-logo {

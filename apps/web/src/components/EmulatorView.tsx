@@ -45,13 +45,6 @@ export default function EmulatorView({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const cleanup = useRef<() => void>(() => {});
 
-  const pointerStatus = useRef<HTMLSpanElement>(null);
-  const testIR = useRef(() => {});
-  const [ready, setReady] = useState(false);
-  const recenter = useRef(() => {});
-  const sensitivity = useRef(1);
-  const [gain, setGain] = useState(1);
-  const [tracking, setTracking] = useState(false);
   const [started, setStarted] = useState(false);
   const [error, setError] = useState("");
   // P1 shares its pad with the keyboard. Other remotes stay independent.
@@ -137,15 +130,9 @@ export default function EmulatorView({
       let current: Quaternion | null = null;
       let acceleration: AccelerationG | null = null;
 
-      let testX: number | undefined;
-      let testTimer: number | undefined;
-      let nextReadout = 0;
-
       function syncInput() {
-        const hit = reference && current && projectPointer(reference, current, sensitivity.current);
-        const pointer = testX !== undefined
-          ? { x: testX, y: 0.5, visible: true }
-          : hit?.inside ? { x: hit.x, y: hit.y, visible: true } : null;
+        const hit = reference && current && projectPointer(reference, current, 1);
+        const pointer = hit?.inside ? { x: hit.x, y: hit.y, visible: true } : null;
         const pressed = mergePressedSets(keyboard, phone);
 
         host.setInputState(
@@ -156,47 +143,14 @@ export default function EmulatorView({
             stickY: toPadByte(phoneStickY),
           }),
         );
-
-        // Show the actual input sent to the host without rendering React on every sample.
-        const now = performance.now();
-        if (pointerStatus.current && (now >= nextReadout || !current)) {
-          const label = testX !== undefined ? "Test" : "IR";
-          const status = pointer
-            ? `${label}  X ${pointer.x.toFixed(2)}  Y ${pointer.y.toFixed(2)}`
-            : current ? "IR off screen" : "Waiting for motion";
-          if (pointerStatus.current.textContent !== status) pointerStatus.current.textContent = status;
-          nextReadout = now + 120;
-        }
       }
-
-      testIR.current = () => {
-        if (signal.aborted || testTimer !== undefined) return;
-        // Exercise the same host and worker as live motion. Keep button and stick input live.
-        const positions = [0.5, 0.25, 0.75, 0.5];
-        function step() {
-          testX = positions.shift();
-          nextReadout = 0;
-          syncInput();
-          testTimer = testX === undefined ? undefined : window.setTimeout(step, 900);
-        }
-        step();
-      };
-
-      recenter.current = () => {
-        reference = current;
-        nextReadout = 0;
-        syncInput();
-      };
 
       function resetMotion() {
         reference = current = null;
         acceleration = null;
-        setTracking(false);
       }
 
       function releaseInput() {
-        window.clearTimeout(testTimer);
-        testTimer = testX = undefined;
         resetMotion();
         keyboard.clear();
         phone.clear();
@@ -225,7 +179,6 @@ export default function EmulatorView({
         },
         (attitude, sample, calibration) => {
           if (attitude) {
-            if (!current) setTracking(true);
             current = attitude;
             reference = calibration;
           } else {
@@ -235,7 +188,10 @@ export default function EmulatorView({
           acceleration = sample;
           syncInput();
         },
-        recenter.current,
+        () => {
+          reference = current;
+          syncInput();
+        },
       );
 
       // Additional slots attach on pairing, even before the first button press.
@@ -248,7 +204,7 @@ export default function EmulatorView({
         let accel: AccelerationG | null = null;
         function publish() {
           if (!buttons) return;
-          const hit = origin && pose && projectPointer(origin, pose, sensitivity.current);
+          const hit = origin && pose && projectPointer(origin, pose, 1);
           host.setRemoteInput(index, inputStateFromPressed(buttons, {
             stickX: toPadByte(x), stickY: toPadByte(y),
             pointer: hit?.inside ? { x: hit.x, y: hit.y, visible: true } : null,
@@ -321,7 +277,6 @@ export default function EmulatorView({
       // Start emulator
 
       host.start();
-      setReady(true);
 
       console.log("Renderer", host.videoBackend);
     } catch (err) {
@@ -344,30 +299,9 @@ export default function EmulatorView({
 
         <div className="game-logo">brii.</div>
 
-        {ready && (
-          <div className="keyboard-hints">
-            <button className="back-button" onClick={() => testIR.current()}>Test IR</button>
-            <span ref={pointerStatus} style={{ minWidth: "18ch", fontVariantNumeric: "tabular-nums" }}>
-              Waiting for motion
-            </span>
-          </div>
-        )}
-
-        {tracking && (
-          <div className="keyboard-hints">
-            <button className="back-button" onClick={playerOne.recenter}>
-              Recenter IR
-            </button>
-            <label>IR sensitivity {gain.toFixed(1)}×
-              <input type="range" min="0.2" max="3" step="0.1"
-                value={gain}
-                onChange={event => {
-                  sensitivity.current = event.target.valueAsNumber;
-                  setGain(sensitivity.current);
-                }} />
-            </label>
-          </div>
-        )}
+        <div className="game-session-code">
+          Server code <strong>{session.code ? session.code.slice(0, 3) + " " + session.code.slice(3) : "—"}</strong>
+        </div>
 
         <div className="phone-status">
           <span>{connectedPhones}/4</span>
